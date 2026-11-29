@@ -24,7 +24,7 @@ rules, and step-by-step checklist — see [docs/release-process.md](docs/release
 
 ### Added
 
-- **[Docs]** Add reproducible procedure, drift detection command, and review guide for API schemas. (Closes #1635)
+- **[Frontend]** Cancel obsolete API requests when wallet context changes. (Closes #1575)
 
 - **[Docs]** Complete the Keep a Changelog release history, architecture guide,
   and Rust contract API documentation. (Closes #1405, Closes #1406, Closes #1407)
