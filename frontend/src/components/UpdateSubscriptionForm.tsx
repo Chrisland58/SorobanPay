@@ -22,9 +22,11 @@
  */
 
 import { useState, useCallback, useEffect, type FormEvent } from 'react';
+import DisabledActionReason, { getFirstDisabledReason } from '@/components/DisabledActionReason';
 import { useWallet } from '@/hooks/useWallet';
 import { buildExplorerUrl } from '@/hooks/useTransactionPoller';
 import { buildAndSubmitUpdateSubscription } from '@/lib/transaction_builder';
+import { assertWalletAccount } from '@/lib/wallet_manager';
 import { isValidGAddress, MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS } from '@/lib/validation';
 import { CONTRACT_ID, NETWORK_PASSPHRASE, NETWORK_NAME, RPC_URL } from '@/constants/network';
 import { mapError } from '@/lib/errors';
@@ -171,6 +173,18 @@ export default function UpdateSubscriptionForm({
   const [successTxHash, setSuccessTxHash] = useState<string | null>(null);
   const [isLoadingCurrent, setIsLoadingCurrent] = useState(false);
   const [loadCurrentError, setLoadCurrentError] = useState<string | null>(null);
+  const [requiresRestart, setRequiresRestart] = useState(false);
+
+  useEffect(() => {
+    if (!accountChangeDetected) return;
+    setRequiresRestart(true);
+    setShowConfirm(false);
+    setSuccessTxHash(null);
+    setIsSubmitting(false);
+    setTxError(
+      'Your Freighter account changed. Reconnect your wallet and restart this operation.',
+    );
+  }, [accountChangeDetected]);
 
   // ── Load current subscription values from the contract (Issue #794) ────────
   const loadCurrentValues = useCallback(async () => {
@@ -200,10 +214,12 @@ export default function UpdateSubscriptionForm({
       const sourceAccount = await server
         .getAccount(publicKey)
         .catch(() => null);
+      if (accountRef.current !== publicKey) return;
       if (!sourceAccount) {
         setLoadCurrentError('Could not read account state from the RPC.');
         return;
       }
+      await assertWalletAccount(publicKey);
 
       const tx = new TransactionBuilder(sourceAccount, {
         fee: BASE_FEE,
@@ -221,6 +237,8 @@ export default function UpdateSubscriptionForm({
         .build();
 
       const simResult = await server.simulateTransaction(tx);
+      if (accountRef.current !== publicKey) return;
+      await assertWalletAccount(publicKey);
       if (!SorobanRpc.Api.isSimulationSuccess(simResult)) {
         setLoadCurrentError(
           'No subscription found for this merchant (or the contract call failed).',
@@ -284,6 +302,7 @@ export default function UpdateSubscriptionForm({
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (requiresRestart) return;
     setTxError(null);
     setSuccessTxHash(null);
 
@@ -297,7 +316,7 @@ export default function UpdateSubscriptionForm({
 
   async function confirmAndSubmit() {
     setShowConfirm(false);
-    if (!publicKey || !CONTRACT_ID) return;
+    if (!publicKey || !CONTRACT_ID || requiresRestart) return;
 
     setIsSubmitting(true);
     setTxError(null);
@@ -328,7 +347,39 @@ export default function UpdateSubscriptionForm({
   }
 
   const canSubmit =
-    !!publicKey && !!merchantAddress.trim() && !!amount.trim() && !!interval.trim();
+    !!publicKey &&
+    !requiresRestart &&
+    !!merchantAddress.trim() &&
+    !!amount.trim() &&
+    !!interval.trim();
+
+  const submitDisabledInfo = getFirstDisabledReason([
+    {
+      when: isSubmitting,
+      reason: 'Transaction is currently submitting.',
+      nextStep: 'Wait for wallet confirmation or network settlement to finish.',
+    },
+    {
+      when: !publicKey,
+      reason: 'Wallet not connected.',
+      nextStep: 'Connect your Stellar wallet to update this subscription.',
+    },
+    {
+      when: !merchantAddress.trim(),
+      reason: 'Merchant address is required.',
+      nextStep: 'Enter the merchant Stellar address above.',
+    },
+    {
+      when: !amount.trim(),
+      reason: 'New amount is required.',
+      nextStep: 'Enter the updated subscription amount.',
+    },
+    {
+      when: !interval.trim(),
+      reason: 'Billing interval is required.',
+      nextStep: 'Enter the billing interval in seconds.',
+    },
+  ]);
 
   const showLoadCurrent = !!publicKey && !!tokenAddress.trim();
 
@@ -368,6 +419,31 @@ export default function UpdateSubscriptionForm({
         without cancelling and re-subscribing.
       </p>
 
+      {requiresRestart && (
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-700/50 bg-amber-900/20 px-4 py-3 text-sm text-amber-200"
+        >
+          <p>
+            Your wallet changed during this operation. Reconnect, check whether
+            the transaction completed, then explicitly restart before submitting again.
+          </p>
+          {publicKey && (
+            <button
+              type="button"
+              onClick={() => {
+                setRequiresRestart(false);
+                setTxError(null);
+                setSuccessTxHash(null);
+              }}
+              className="mt-2 underline font-semibold"
+            >
+              I checked the transaction — restart operation
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Wallet required notice */}
       {!publicKey && (
         <div
@@ -389,7 +465,9 @@ export default function UpdateSubscriptionForm({
             </>
           ) : (
             <>
-              Connect your Freighter wallet to update your subscription.
+              {accountChangeDetected
+                ? 'Your Freighter account changed during an operation. Reconnect and restart it.'
+                : 'Connect your Freighter wallet to update your subscription.'}
               {!isCheckingFreighter && (
                 <button
                   type="button"
@@ -566,10 +644,16 @@ export default function UpdateSubscriptionForm({
         <button
           type="submit"
           disabled={!canSubmit || isSubmitting}
+          aria-describedby={submitDisabledInfo ? 'update-subscription-disabled-reason' : undefined}
           className="w-full rounded-lg bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed py-3 text-sm font-semibold text-white transition-all duration-150 min-h-[48px] hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
         >
           {isSubmitting ? 'Submitting…' : 'Update Subscription'}
         </button>
+        <DisabledActionReason
+          id="update-subscription-disabled-reason"
+          reason={submitDisabledInfo?.reason}
+          nextStep={submitDisabledInfo?.nextStep}
+        />
       </form>
     </div>
   );
