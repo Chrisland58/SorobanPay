@@ -41,12 +41,10 @@ pub enum ContractError {
     NotInitialized = 17,
     /// Error code 19: subscription grace period has not elapsed.
     GracePeriodNotElapsed = 19,
-    /// Error code 30: more than MAX_SPLIT_RECIPIENTS (5) provided in split config.
-    TooManyRecipients = 30,
-    /// Error code 31: split shares do not sum to SPLIT_BASIS_POINTS (10,000).
-    InvalidShareSum = 31,
-    /// Error code 32: duplicate recipient address in split configuration.
-    DuplicateRecipient = 32,
-    /// Error code 33: split recipient share is zero.
-    ZeroShare = 33,
+    /// Error code 23: schedule change effective time is in the past.
+    EffectiveTimeInPast   = 23,
+    /// Error code 24: schedule change effective time is before current due payment.
+    EffectiveTimeTooEarly = 24,
+    /// Error code 25: no pending schedule change found.
+    NoPendingSchedule     = 25,
 }
