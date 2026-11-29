@@ -24,7 +24,7 @@ rules, and step-by-step checklist — see [docs/release-process.md](docs/release
 
 ### Added
 
-- **[Contract]** Add bounded, resumable schema migration progress markers and recovery paths (`migrate_records_bounded`, `get_migration_progress`, `reset_migration`) with atomic per-record validation and pause semantics. (Closes #1613)
+- **[Frontend]** Add a sanitized client diagnostics card for support requests. (Closes #1576)
 
 - **[Docs]** Complete the Keep a Changelog release history, architecture guide,
   and Rust contract API documentation. (Closes #1405, Closes #1406, Closes #1407)
