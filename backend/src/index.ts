@@ -48,10 +48,7 @@ const { port: PORT, rpcUrl, contractId } = config;
 const app = express();
 
 app.use(cors());
-// Explicit transport body limits (Issue #1591)
-const maxBodySize = process.env.MAX_BODY_SIZE ?? '100kb';
-app.use(express.json({ limit: maxBodySize }));
-app.use(express.urlencoded({ extended: true, limit: maxBodySize }));
+app.use(express.json());
 
 // Dynamic tenant middleware
 try {
@@ -219,14 +216,5 @@ process.on('SIGTERM', async () => {
   await shutdownRetryWorker();
   process.exit(0);
 });
-
-export {
-  checkPendingMigrations,
-  runMigrationsWithLock,
-  acquireMigrationLock,
-  releaseMigrationLock,
-  MigrationLockTimeoutError,
-  type MigrationStatus,
-} from './services/migrationRunner';
 
 export default app;

@@ -87,24 +87,21 @@ export interface UseAddressBookReturn {
 
 export function useAddressBook(walletPublicKey: string | null): UseAddressBookReturn {
   const [entries, setEntries] = useState<AddressBookMap>({});
-  const [entriesPublicKey, setEntriesPublicKey] = useState<string | null>(null);
 
   // Load from localStorage whenever the connected wallet changes
   useEffect(() => {
     if (!walletPublicKey) {
       setEntries({});
-      setEntriesPublicKey(null);
       return;
     }
     setEntries(loadFromStorage(walletPublicKey));
-    setEntriesPublicKey(walletPublicKey);
   }, [walletPublicKey]);
 
   // Persist whenever entries change (and we have a wallet key)
   useEffect(() => {
-    if (!walletPublicKey || entriesPublicKey !== walletPublicKey) return;
+    if (!walletPublicKey) return;
     saveToStorage(walletPublicKey, entries);
-  }, [walletPublicKey, entries, entriesPublicKey]);
+  }, [walletPublicKey, entries]);
 
   const addEntry = useCallback((address: string, label: string) => {
     const trimmedAddress = address.trim();
@@ -149,14 +146,11 @@ export function useAddressBook(walletPublicKey: string | null): UseAddressBookRe
     });
   }, []);
 
-  const currentEntries: AddressBookMap =
-    entriesPublicKey === walletPublicKey ? entries : {};
-
   const getLabel = useCallback(
     (address: string): string | null => {
-      return currentEntries[address]?.label ?? null;
+      return entries[address]?.label ?? null;
     },
-    [currentEntries],
+    [entries],
   );
 
   const importBook = useCallback((book: AddressBookMap) => {
@@ -164,15 +158,15 @@ export function useAddressBook(walletPublicKey: string | null): UseAddressBookRe
   }, []);
 
   const exportBook = useCallback((): string => {
-    return JSON.stringify(currentEntries, null, 2);
-  }, [currentEntries]);
+    return JSON.stringify(entries, null, 2);
+  }, [entries]);
 
-  const entryList = Object.values(currentEntries).sort((a, b) =>
+  const entryList = Object.values(entries).sort((a, b) =>
     a.label.localeCompare(b.label),
   );
 
   return {
-    entries: currentEntries,
+    entries,
     entryList,
     addEntry,
     updateEntry,

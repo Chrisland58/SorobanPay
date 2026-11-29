@@ -69,6 +69,8 @@ export interface UsePaymentHistoryResult {
   error: string | null;
   /** True if there are more events to load */
   hasMore: boolean;
+  /** True when the end of the history list has been reached */
+  isEndReached: boolean;
   /** Load the next page of events */
   loadMore: () => void;
   /** Re-fetch from scratch, bypassing the cache */
@@ -194,11 +196,6 @@ export function usePaymentHistory({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
-  const [dataPublicKey, setDataPublicKey] = useState<string | null>(null);
-  const [loadingPublicKey, setLoadingPublicKey] = useState<string | null>(null);
-  const requestIdRef = useRef(0);
-  const publicKeyRef = useRef(publicKey);
-  publicKeyRef.current = publicKey;
   // cursor is the RPC pagination cursor for the next page
   const cursorRef = useRef<string | null>(null);
   // Whether we have done the initial fetch for the current publicKey
@@ -217,14 +214,8 @@ export function usePaymentHistory({
       append: boolean,
       skipCache: boolean,
     ): Promise<void> => {
-      const requestId = requestIdRef.current;
-      if (publicKeyRef.current !== publicKey) return;
       if (!publicKey || !contractId) {
         setEvents([]);
-        setDataPublicKey(publicKey ?? null);
-        setError(null);
-        setIsLoading(false);
-        setLoadingPublicKey(null);
         setHasMore(false);
         return;
       }
@@ -234,18 +225,13 @@ export function usePaymentHistory({
         const cached = readCache(publicKey);
         if (cached) {
           setEvents(cached.events);
-          setDataPublicKey(publicKey);
-          setError(null);
           cursorRef.current = cached.cursor;
           setHasMore(cached.hasMore);
-          setIsLoading(false);
-          setLoadingPublicKey(null);
           return;
         }
       }
 
       setIsLoading(true);
-      setLoadingPublicKey(publicKey);
       setError(null);
 
       try {
@@ -279,7 +265,6 @@ export function usePaymentHistory({
         }
 
         const response = await server.getEvents(requestOpts);
-        if (requestIdRef.current !== requestId) return;
 
         const decoded: PaymentEvent[] = [];
         for (const raw of response.events ?? []) {
@@ -291,16 +276,24 @@ export function usePaymentHistory({
         const moreAvailable =
           !!nextCursor && (response.events?.length ?? 0) >= pageSize;
 
+        // Deduplicate events by id and sort stably (ledger desc, timestamp desc, id desc)
         let nextEvents: PaymentEvent[];
+        const map = new Map<string, PaymentEvent>();
         if (append) {
-          nextEvents = [...events, ...decoded];
-        } else {
-          nextEvents = decoded;
+          for (const ev of events) map.set(ev.id, ev);
         }
+        for (const ev of decoded) {
+          map.set(ev.id, ev);
+        }
+        nextEvents = Array.from(map.values()).sort(
+          (a, b) =>
+            b.ledger - a.ledger ||
+            b.timestamp.localeCompare(a.timestamp) ||
+            b.id.localeCompare(a.id),
+        );
 
         cursorRef.current = moreAvailable ? nextCursor : null;
         setEvents(nextEvents);
-        setDataPublicKey(publicKey);
         setHasMore(moreAvailable);
 
         // Only cache the first page (non-append)
@@ -313,31 +306,21 @@ export function usePaymentHistory({
           });
         }
       } catch (err) {
-        if (requestIdRef.current !== requestId) return;
         const msg = err instanceof Error ? err.message : 'Failed to load payment history';
-        setEvents([]);
-        setDataPublicKey(publicKey);
         setError(msg);
         setHasMore(false);
       } finally {
-        if (requestIdRef.current === requestId) {
-          setIsLoading(false);
-          setLoadingPublicKey(null);
-        }
+        setIsLoading(false);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [publicKey, contractId, rpcUrl, pageSize],
+    [publicKey, contractId, rpcUrl, pageSize, events],
   );
 
   // Initial fetch when publicKey changes
   useEffect(() => {
-    requestIdRef.current += 1;
     if (!publicKey) {
       setEvents([]);
-      setDataPublicKey(null);
-      setIsLoading(false);
-      setLoadingPublicKey(null);
       setError(null);
       setHasMore(false);
       cursorRef.current = null;
@@ -366,15 +349,9 @@ export function usePaymentHistory({
     void fetchPage(null, false, true);
   }, [publicKey, fetchPage]);
 
-  const hasCurrentAccountData = !!publicKey && dataPublicKey === publicKey;
-  return {
-    events: hasCurrentAccountData ? events : [],
-    isLoading: !!publicKey && loadingPublicKey === publicKey && isLoading,
-    error: hasCurrentAccountData ? error : null,
-    hasMore: hasCurrentAccountData && hasMore,
-    loadMore,
-    refresh,
-  };
+  const isEndReached = !hasMore && events.length > 0;
+
+  return { events, isLoading, error, hasMore, isEndReached, loadMore, refresh };
 }
 
 // Re-export for convenience

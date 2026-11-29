@@ -35,10 +35,11 @@ pub fn subscription_key(env: &Env, subscriber: &Address, merchant: &Address) -> 
 
 /// Storage keys used by the contract.
 #[contracttype]
+#[derive(Clone)]
 pub enum DataKey {
-    /// Per-subscription record, keyed by sha256(subscriber_xdr ++ merchant_xdr).
-    /// Compact 32-byte key instead of the old two-Address tuple (~70 bytes).
-    Subscription(BytesN<32>),
+    Subscription(Address, Address),
+    TransferProposal(Address, Address),  // (subscriber, from_merchant)
+}
 
     /// Merchant subscription index: maps merchant → Vec<BytesN<32>> of
     /// all hashed subscription keys the merchant is party to.
@@ -51,23 +52,47 @@ pub enum DataKey {
     /// Designated admin address authorised to call `migrate`.
     Admin,
 
+    /// Pending administrator nominated in a two-step ownership transfer flow (#1602).
+    PendingAdmin,
+
     /// Optional maximum subscription amount for this deployment.
     MaxAmount,
 
-    /// Pending schedule change: maps subscription key -> PendingScheduleChange (#1604)
-    PendingSchedule(BytesN<32>),
+    /// Stored admin configuration.
+    AdminConfig,
 
-    /// Subscriber-approved terms digest: maps subscription key -> BytesN<32> (#1603)
-    TermsDigest(BytesN<32>),
+    /// Stored protocol fee configuration.
+    ProtocolFeeConfig,
+
+    /// Active subscriber count per merchant.
+    MerchantSubscriberCount(Address),
+
+    /// Pending transfer proposal keyed by sha256(subscriber ++ old_merchant).
+    TransferProposal(BytesN<32>),
 }
 
-/// Scheduled subscription parameter change with explicit effective time (#1604).
+/// Global admin configuration.
 #[contracttype]
-#[derive(Clone, Debug, PartialEq)]
-pub struct PendingScheduleChange {
-    pub new_amount: i128,
-    pub new_interval: u64,
-    pub effective_time: u64,
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AdminConfig {
+    pub admin: Address,
+    pub max_amount: i128,
+}
+
+/// Global protocol fee configuration.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProtocolFeeConfig {
+    pub fee_bps: u32,
+    pub fee_collector: Address,
+}
+
+/// Pending proposal to transfer a subscription to a new merchant.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TransferProposal {
+    pub new_merchant: Address,
+    pub expires_at:   u64,
 }
 
 /// Persistent on-chain record for a subscription.
@@ -103,10 +128,32 @@ pub struct SubscriptionData {
     pub paused_until: Option<u64>,
     /// Timestamp when the subscription first became overdue.
     pub overdue_since: Option<u64>,
-    /// Incremental nonce tracking execution count for this subscription.
+    /// Monotonically increasing sequence number for successful payments.
     pub payment_nonce: u32,
-    /// Whether the subscription is scheduled to cancel at the end of the current billing period.
-    pub cancel_at_period_end: Option<bool>,
+}
+
+/// Status code describing eligibility of an item in a batch payment preview.
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum BatchItemEligibility {
+    Eligible = 0,
+    NoActiveSubscription = 1,
+    PaymentNotDue = 2,
+    SubscriptionPaused = 3,
+    InsufficientAllowance = 4,
+    InsufficientBalance = 5,
+    DuplicateInBatch = 6,
+}
+
+/// Outcome mapping for a single item in a batch payment preview.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BatchPreviewItem {
+    pub subscriber: Address,
+    pub eligible: bool,
+    pub reason: BatchItemEligibility,
+    pub amount: i128,
 }
 
 /// Subscription layout stored before schema version 2.
@@ -141,11 +188,6 @@ impl SubscriptionData {
         self.overdue_since.unwrap_or(0)
     }
 
-    /// Return whether the subscription is scheduled to cancel at the current period end.
-    pub fn will_cancel_at_period_end(&self) -> bool {
-        self.cancel_at_period_end.unwrap_or(false)
-    }
-
     /// Return whether the subscription is paused at `now`.
     ///
     /// An explicit pause flag always pauses the subscription. A scheduled pause
@@ -164,21 +206,51 @@ pub const MIN_TTL_LEDGERS: u32 = 30 * 24 * 60 * 60 / 5;
 /// Maximum storage TTL, approximately 365 days at a five-second ledger close time.
 pub const MAX_TTL_LEDGERS: u32 = 365 * 24 * 60 * 60 / 5;
 
+/// Upper bound on the protocol fee basis points (500 bps = 5.00%).
+pub const MAX_FEE_BPS: u32 = 500;
+
+/// Global administrator configuration.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AdminConfig {
+    /// Privileged address permitted to invoke administration and migration entry points.
+    pub admin: Address,
+    /// Per-contract ceiling on `SubscriptionData.amount` in token base units.
+    pub max_amount: i128,
+}
+
+/// Protocol fee configuration.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProtocolFeeConfig {
+    /// Protocol fee basis points (0 to MAX_FEE_BPS).
+    pub fee_bps: u32,
+    /// Destination address for collected protocol fees.
+    pub fee_collector: Address,
+}
+
 // ─── AdminConfig helpers ──────────────────────────────────────────────────────
 
-/// Load the admin config from instance storage; returns a zero-cap default if absent.
-pub fn get_admin_config(env: &Env) -> AdminConfig {
-    env.storage()
-        .instance()
-        .get(&DataKey::AdminConfig)
-        .unwrap_or(AdminConfig {
-            max_subscribers_per_merchant: 0,
-        })
+/// Load the admin config from instance storage; returns None if uninitialized.
+pub fn get_admin_config(env: &Env) -> Option<AdminConfig> {
+    env.storage().instance().get(&DataKey::AdminConfig)
 }
 
 /// Persist the admin config to instance storage.
 pub fn set_admin_config(env: &Env, config: AdminConfig) {
     env.storage().instance().set(&DataKey::AdminConfig, &config);
+}
+
+// ─── ProtocolFeeConfig helpers ────────────────────────────────────────────────
+
+/// Load protocol fee configuration from instance storage, if set.
+pub fn get_protocol_fee_config(env: &Env) -> Option<ProtocolFeeConfig> {
+    env.storage().instance().get(&DataKey::ProtocolFeeConfig)
+}
+
+/// Persist protocol fee configuration to instance storage.
+pub fn set_protocol_fee_config(env: &Env, config: ProtocolFeeConfig) {
+    env.storage().instance().set(&DataKey::ProtocolFeeConfig, &config);
 }
 
 // ─── MerchantSubscriberCount helpers ─────────────────────────────────────────
@@ -196,55 +268,11 @@ pub fn set_subscriber_count(env: &Env, merchant: &Address, count: u32) {
     env.storage()
         .persistent()
         .set(&DataKey::MerchantSubscriberCount(merchant.clone()), &count);
-    env.storage().persistent().extend_ttl(
-        &DataKey::MerchantSubscriberCount(merchant.clone()),
-        MIN_TTL_LEDGERS,
-        MAX_TTL_LEDGERS,
-    );
-}
-
-// ─── Beneficiary Split Configuration (#1609) ──────────────────────────────────
-
-/// Maximum number of beneficiaries in a payment split.
-pub const MAX_SPLIT_RECIPIENTS: u32 = 5;
-
-/// Basis-point denominator for split shares (10,000 = 100%).
-pub const SPLIT_BASIS_POINTS: u32 = 10_000;
-
-/// A single beneficiary in a payment split.
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SplitRecipient {
-    pub recipient: Address,
-    pub share_bps: u32,
-}
-
-/// Split configuration for a subscription.
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SplitConfig {
-    pub recipients: Vec<SplitRecipient>,
-}
-
-/// Read split configuration for a subscription key.
-pub fn get_split_config(env: &Env, key: &BytesN<32>) -> Option<SplitConfig> {
     env.storage()
         .persistent()
-        .get(&DataKey::SplitConfig(key.clone()))
-}
-
-/// Store split configuration for a subscription key and extend TTL.
-pub fn set_split_config(env: &Env, key: &BytesN<32>, config: &SplitConfig) {
-    let data_key = DataKey::SplitConfig(key.clone());
-    env.storage().persistent().set(&data_key, config);
-    env.storage()
-        .persistent()
-        .extend_ttl(&data_key, MIN_TTL_LEDGERS, MAX_TTL_LEDGERS);
-}
-
-/// Remove split configuration for a subscription key.
-pub fn remove_split_config(env: &Env, key: &BytesN<32>) {
-    env.storage()
-        .persistent()
-        .remove(&DataKey::SplitConfig(key.clone()));
+        .extend_ttl(
+            &DataKey::MerchantSubscriberCount(merchant.clone()),
+            MIN_TTL_LEDGERS,
+            MAX_TTL_LEDGERS,
+        );
 }
