@@ -24,7 +24,7 @@ rules, and step-by-step checklist — see [docs/release-process.md](docs/release
 
 ### Added
 
-- **[Docs]** Add production secret rotation runbooks defining inventory, secret owners, rotation cadences, zero-downtime overlap windows, and validation/rollback checkpoints for all secret classes. (Closes #1624)
+- **[Frontend]** Cancel obsolete API requests when wallet context changes. (Closes #1575)
 
 - **[Docs]** Complete the Keep a Changelog release history, architecture guide,
   and Rust contract API documentation. (Closes #1405, Closes #1406, Closes #1407)
