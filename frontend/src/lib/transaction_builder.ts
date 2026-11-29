@@ -36,7 +36,9 @@ export type { NormalizedRpcError, RpcErrorCategory } from './rpc_error_normalize
 export type { AllowanceResult } from './allowance_checker';
 
 // Re-export typed network API — callers can resolve network config here.
-export { getNetworkConfig, NETWORK_CONFIGS } from './network_config';
+import { getNetworkConfig, NETWORK_CONFIGS } from './network_config';
+import { createTransactionTelemetry } from './transaction_telemetry';
+export { getNetworkConfig, NETWORK_CONFIGS };
 export type { StellarNetwork, NetworkConfig } from './network_config';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -224,6 +226,18 @@ export async function buildSignAndSubmitSubscribe(
   };
 
   throwIfAborted();
+
+  // Assert consistent network passphrase (Issue #1580)
+  const canonicalCfg = getNetworkConfig();
+  if (networkPassphrase && canonicalCfg.networkPassphrase !== networkPassphrase) {
+    throw new Error(
+      `Network passphrase mismatch: expected "${canonicalCfg.networkPassphrase}", got "${networkPassphrase}". Transaction construction aborted.`,
+    );
+  }
+
+  const telemetry = createTransactionTelemetry('subscribe', canonicalCfg.name.toLowerCase());
+  telemetry.emit('build', { metadata: { merchant: params.merchant, token: params.token } });
+
   // 0. Normalize + validate addresses before making any network calls
   //    (non-retryable) — Issue #37: shared helper instead of a hand-rolled
   //    if/throw per field. Reassigning onto `params` means every downstream
@@ -385,7 +399,7 @@ export async function buildAndSubmitSubscribe(
   );
 
   // Legacy in-process polling (fixed 1 s interval)
-  const confirmedHash = await pollForConfirmation(server, txHash);
+  const confirmedHash = await pollForConfirmation(server, txHash, publicKey);
   return { txHash: confirmedHash };
 }
 
@@ -404,6 +418,13 @@ export async function buildSignAndSubmitCancel(
   networkPassphrase: string,
   rpcUrl: string,
 ): Promise<SubmitResult> {
+  const canonicalCfg = getNetworkConfig();
+  if (networkPassphrase && canonicalCfg.networkPassphrase !== networkPassphrase) {
+    throw new Error(
+      `Network passphrase mismatch: expected "${canonicalCfg.networkPassphrase}", got "${networkPassphrase}". Transaction construction aborted.`,
+    );
+  }
+
   params.subscriber = assertValidGAddress(params.subscriber, 'subscriber');
   params.merchant = assertValidGAddress(params.merchant, 'merchant');
   params.token = assertValidCAddress(params.token, 'token');
@@ -492,7 +513,7 @@ export async function buildSignAndSubmitCancel(
   }
 
   // 5. Sign with Freighter
-  const signedXdr = await signTx(preparedTx.toXDR(), networkPassphrase);
+  const signedXdr = await signTx(preparedTx.toXDR(), networkPassphrase, publicKey);
 
   // 6. Submit
   const parsedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
@@ -516,7 +537,7 @@ export async function buildSignAndSubmitCancel(
   }
 
   // 7. Poll for confirmation
-  const txHash = await pollForConfirmation(server, sendResult.hash);
+  const txHash = await pollForConfirmation(server, sendResult.hash, publicKey);
 
   return { txHash, allowanceCheck };
 }
@@ -634,7 +655,7 @@ export async function buildAndSubmitExecutePayment(
   }
 
   // Sign with Freighter (user action, no retry — if rejected, fail immediately)
-  const signedXdr = await signTx(preparedTx.toXDR(), networkPassphrase);
+  const signedXdr = await signTx(preparedTx.toXDR(), networkPassphrase, publicKey);
 
   const parsedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
 
@@ -668,7 +689,7 @@ export async function buildAndSubmitExecutePayment(
     );
   }
 
-  const txHash = await pollForConfirmation(server, sendResult.hash);
+  const txHash = await pollForConfirmation(server, sendResult.hash, publicKey);
   return { txHash };
 }
 
@@ -909,7 +930,7 @@ async function submitAtomicBatchPayment(
       }));
     }
 
-    const signedXdr = await signTx(preparedTx.toXDR(), networkPassphrase);
+    const signedXdr = await signTx(preparedTx.toXDR(), networkPassphrase, publicKey);
     const parsedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
 
     let sendResult: SorobanRpc.Api.SendTransactionResponse;
@@ -944,7 +965,7 @@ async function submitAtomicBatchPayment(
       return entries.map((e) => ({ subscriber: e.subscriber, merchant, error: msg }));
     }
 
-    const txHash = await pollForConfirmation(server, sendResult.hash);
+    const txHash = await pollForConfirmation(server, sendResult.hash, publicKey);
 
     // 3. Map the on-chain booleans onto the input entries (contract preserves
     //    input order, but we fall back to matching by address defensively).
@@ -1079,7 +1100,7 @@ export async function buildAndSubmitUpdateSubscription(
     throw new Error(`Transaction preparation failed: ${msg}`);
   }
 
-  const signedXdr = await signTx(preparedTx.toXDR(), networkPassphrase);
+  const signedXdr = await signTx(preparedTx.toXDR(), networkPassphrase, publicKey);
   const parsedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
   const sendResult = await server.sendTransaction(parsedTx);
 
@@ -1089,7 +1110,7 @@ export async function buildAndSubmitUpdateSubscription(
     );
   }
 
-  const txHash = await pollForConfirmation(server, sendResult.hash);
+  const txHash = await pollForConfirmation(server, sendResult.hash, publicKey);
   return { txHash };
 }
 
@@ -1181,7 +1202,7 @@ export async function buildAndSubmitUpdateSubscription(
     throw new Error(`Transaction preparation failed: ${msg}`);
   }
 
-  const signedXdr = await signTx(preparedTx.toXDR(), networkPassphrase);
+  const signedXdr = await signTx(preparedTx.toXDR(), networkPassphrase, publicKey);
   const parsedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
   const sendResult = await server.sendTransaction(parsedTx);
 
@@ -1191,7 +1212,7 @@ export async function buildAndSubmitUpdateSubscription(
     );
   }
 
-  const txHash = await pollForConfirmation(server, sendResult.hash);
+  const txHash = await pollForConfirmation(server, sendResult.hash, publicKey);
   return { txHash };
 }
 
@@ -1278,7 +1299,7 @@ export async function buildAndSubmitTransferSubscription(
     throw new Error(`Transaction preparation failed: ${msg}`);
   }
 
-  const signedXdr = await signTx(preparedTx.toXDR(), networkPassphrase);
+  const signedXdr = await signTx(preparedTx.toXDR(), networkPassphrase, publicKey);
   const parsedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
   const sendResult = await server.sendTransaction(parsedTx);
 
@@ -1288,6 +1309,6 @@ export async function buildAndSubmitTransferSubscription(
     );
   }
 
-  const txHash = await pollForConfirmation(server, sendResult.hash);
+  const txHash = await pollForConfirmation(server, sendResult.hash, publicKey);
   return { txHash };
 }
