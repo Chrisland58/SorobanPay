@@ -3,7 +3,9 @@
 This guide explains how Soroban persistent-storage TTL works within SorobanPay, how to detect at-risk entries before they expire, how to extend TTL programmatically, and how to integrate TTL health checks into your backend monitoring.
 
 > **Related guides:**
+> - For Service-Level Objectives (SLOs) and alert ownership, see [docs/service-level-objectives.md](./service-level-objectives.md).
 > - For TTL constants, lifecycle diagrams, and cost implications, see [docs/storage-ttl.md](./storage-ttl.md).
+> - For production secret rotation runbooks and zero-downtime overlap windows, see [docs/secret-rotation-runbooks.md](./secret-rotation-runbooks.md).
 > - For the monitoring dashboard setup (Grafana/Prometheus), see [Section 7.6 Grafana Dashboard](#76-grafana-dashboard).
 > - For network-specific RPC URLs used in the scripts below, see [docs/networks.md](./networks.md).
 
@@ -1265,6 +1267,7 @@ payment window), configure a proactive TTL refresh using the procedure in
 
 ### See Also (updated)
 
+- [Contract Upgrade Approval and Verification Checklist](./contract-upgrade-approval-and-verification-checklist.md) — Repeatable checklist separating build, review, deployment, and post-deployment hash/migration verification
 - [Storage TTL Guide](./storage-ttl.md) — TTL constants, cost implications, and the emergency extension procedure
 - [Network Configuration Guide](./networks.md) — testnet vs. mainnet RPC and passphrase values
 - [Backend API Cookbook](./api-cookbook.md) — Recipe 8: Monitor subscription TTL health

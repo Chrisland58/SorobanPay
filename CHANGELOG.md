@@ -24,7 +24,7 @@ rules, and step-by-step checklist — see [docs/release-process.md](docs/release
 
 ### Added
 
-- **[Contract]** Add bounded deduplication window for payment execution identifiers (`execute_payment_with_id`, `cleanup_execution_record`) with atomic settlement persistence and window boundary protection. (Closes #1610)
+- **[Frontend]** Add a sanitized client diagnostics card for support requests. (Closes #1576)
 
 - **[Docs]** Complete the Keep a Changelog release history, architecture guide,
   and Rust contract API documentation. (Closes #1405, Closes #1406, Closes #1407)
