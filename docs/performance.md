@@ -3,6 +3,27 @@
 > Last updated: **2026-07-28** · Network: **testnet**
 > Baseline stored in [`docs/performance-baseline.json`](performance-baseline.json)
 
+## Reproducing the checked-in benchmark
+
+From a clean checkout, install the locked Rust dependencies and the
+`wasm32-unknown-unknown` target, then run:
+
+```sh
+bash scripts/contract-artifact-benchmark.sh
+```
+
+This builds the optimized contract with `Cargo.lock`, prints the WASM byte size
+and SHA-256 digest, then prints the checked-in invocation budgets without
+contacting a network or deploying a contract. Identical source, Rust toolchain,
+and build target should produce the same artifact digest. The invocation
+budgets in `performance-baseline.json` are review thresholds and representative
+estimates; live resource measurements still require the explicitly configured
+testnet workflow (`scripts/benchmark.sh`).
+
+The baseline warns at a 20% increase and treats a 25% increase as a hard
+regression threshold. Batch figures use ten subscribers so batch growth is
+visible alongside single-invocation costs.
+
 This document records verified resource measurements from `simulateTransaction`
 for each of the three SorobanPay entry points. Numbers are used as the baseline
 in CI to detect performance regressions (alert threshold: **+20%**).

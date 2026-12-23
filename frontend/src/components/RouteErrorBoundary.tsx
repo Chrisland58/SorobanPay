@@ -35,6 +35,7 @@
 
 import { useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
+import { SupportBundleReview } from '@/components/SupportBundleReview';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -212,6 +213,7 @@ export function RouteErrorBoundary({
             Go home
           </Link>
         </div>
+        <SupportBundleReview routeName={routeName ?? 'unknown'} correlationId={correlationId} digest={error.digest} />
       </div>
     </main>
   );
