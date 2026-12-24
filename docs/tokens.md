@@ -143,6 +143,17 @@ This is a sanity guard only. The contract does **not** verify that the supplied 
 
 ---
 
+## Token Selection & Asset Verification (Frontend)
+
+Because token ticker symbols (such as `USDC`) are not unique across Stellar accounts or networks, the frontend token selector (`TokenCombobox` backed by `frontend/src/constants/known-tokens.ts`) exposes full asset verification context before a subscriber approves an allowance or creates a subscription:
+
+- **Contract Address** — every dropdown option and selected-token summary displays the full 56-character Soroban `C…` contract address.
+- **Network Context** — every option and summary displays the Stellar network (`Testnet` or `Mainnet`) on which the contract is registered, or `Unknown` when network context is absent.
+- **Known Issuer Metadata** — known tokens display their verified issuer label and Stellar `G…` issuer address (or `Stellar Native Asset (SAC) (native)` for wrapped native XLM).
+- **No Guessing for Unknown Metadata** — if a subscriber enters a custom/unlisted contract address, or if an asset entry lacks valid issuer or network metadata, the UI explicitly labels the missing metadata as `Unknown` and prompts the subscriber to verify the contract address and network independently.
+
+---
+
 ## Decimal Handling
 
 SEP-41 tokens store amounts as **raw integer base units** with no on-chain decimal interpretation. The contract passes `amount` directly to `token.transfer` — it never converts or rounds.
