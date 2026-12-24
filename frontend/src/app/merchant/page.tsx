@@ -38,6 +38,7 @@ import { mapError } from '@/lib/errors';
 import { CONTRACT_ID, NETWORK_PASSPHRASE, NETWORK_NAME, RPC_URL } from '@/constants/network';
 import { truncateAddress, stroopsToTokens } from '@/lib/utils';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { MaskedAmount } from '@/components/MaskedAmount';
 
 export interface BatchSummaryState {
   currentBatch: number;
@@ -433,7 +434,7 @@ export default function MerchantPage() {
               <p className="text-sm text-blue-200 mt-1">
                 Total Collected:{' '}
                 <strong className="text-white font-semibold">
-                  {stroopsToTokens(batchSummary.totalCollected)} tokens
+                  <MaskedAmount value={stroopsToTokens(batchSummary.totalCollected)} unit="tokens" />
                 </strong>{' '}
                 across {batchSummary.results.filter((r) => r.success).length} successful payment
                 {batchSummary.results.filter((r) => r.success).length !== 1 ? 's' : ''}
@@ -476,7 +477,7 @@ export default function MerchantPage() {
                         )}
                       </td>
                       <td className="p-2 text-gray-300">
-                        {stroopsToTokens(res.amount)}
+                        <MaskedAmount value={stroopsToTokens(res.amount)} />
                       </td>
                       <td className="p-2 text-gray-400 truncate max-w-xs font-mono">
                         {res.txHash ? `Tx: ${res.txHash.slice(0, 12)}…` : res.error}

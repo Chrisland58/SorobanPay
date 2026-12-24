@@ -21,6 +21,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useWallet } from '@/hooks/useWallet';
 import { NETWORK_NAME } from '@/constants/network';
+import { MaskedAmount } from '@/components/MaskedAmount';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -318,7 +319,7 @@ export default function ReportsPage() {
                         {shortHash(row.token)}
                       </td>
                       <td className="px-4 py-3 text-right font-medium text-white">
-                        {row.amountHuman}
+                        <MaskedAmount value={row.amountHuman} />
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-gray-400 hidden lg:table-cell">
                         {shortHash(row.txHash, 8, 6)}

@@ -34,6 +34,7 @@ import { useState, useCallback, useMemo } from 'react';
 import type { MerchantSubscription } from '@/hooks/useMerchantSubscriptions';
 import { truncateAddress } from '@/lib/utils';
 import { SkeletonMerchantSubscriberList, useMinLoadingDuration } from '@/components/Skeleton';
+import { MaskedAmount } from '@/components/MaskedAmount';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -457,7 +458,7 @@ export default function MerchantSubscriptionsTable({
                     {sub.isExpired ? (
                       <span className="text-gray-600">—</span>
                     ) : (
-                      sub.amount
+                      <MaskedAmount value={String(sub.amount)} />
                     )}
                   </td>
 
