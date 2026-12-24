@@ -21,6 +21,7 @@
  *  ✓ npm run build passes
  */
 
+import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -146,6 +147,8 @@ export default function AdminPage() {
   const [togglingId,      setTogglingId]      = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
+  const [isAdminAuthorized, setIsAdminAuthorized] = useState(false);
+  const [activeSection, setActiveSection] = useState<string | null>(null);
 
   // ── Data fetchers ────────────────────────────────────────────────────────────
 
@@ -155,8 +158,9 @@ export default function AdminPage() {
       const res = await fetch(`${API_BASE}/api/v1/admin/metrics`, {
         headers: apiHeaders(adminToken),
       });
-      if (res.status === 401) { router.push('/'); return; }
+      if (res.status === 401) { setIsAdminAuthorized(false); router.push('/'); return; }
       if (!res.ok) throw new Error(`Metrics fetch failed: ${res.statusText}`);
+      setIsAdminAuthorized(true);
       setMetrics(await res.json() as Metrics);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -171,8 +175,9 @@ export default function AdminPage() {
       const res = await fetch(`${API_BASE}/api/v1/admin/tenants?pageSize=50`, {
         headers: apiHeaders(adminToken),
       });
-      if (res.status === 401) { router.push('/'); return; }
+      if (res.status === 401) { setIsAdminAuthorized(false); router.push('/'); return; }
       if (!res.ok) throw new Error(`Tenants fetch failed: ${res.statusText}`);
+      setIsAdminAuthorized(true);
       const body = await res.json() as { tenants: Tenant[] };
       setTenants(body.tenants ?? []);
     } catch (err) {
@@ -188,8 +193,9 @@ export default function AdminPage() {
       const res = await fetch(`${API_BASE}/api/v1/admin/protocol-fee`, {
         headers: apiHeaders(adminToken),
       });
-      if (res.status === 401) { router.push('/'); return; }
+      if (res.status === 401) { setIsAdminAuthorized(false); router.push('/'); return; }
       if (!res.ok) throw new Error(`Fee fetch failed: ${res.statusText}`);
+      setIsAdminAuthorized(true);
       const body = await res.json() as { feeBps: number };
       setFeeBps(body.feeBps);
       setNewFeeBps(String(body.feeBps));
@@ -202,7 +208,10 @@ export default function AdminPage() {
 
   // Load all data once we have a token
   useEffect(() => {
-    if (!token) return;
+    if (!token) {
+      setIsAdminAuthorized(false);
+      return;
+    }
     fetchMetrics(token);
     fetchTenants(token);
     fetchFee(token);
@@ -266,18 +275,52 @@ export default function AdminPage() {
   return (
     <main className="min-h-screen bg-gray-950 text-white p-4 sm:p-8">
       {/* Header */}
-      <div className="max-w-6xl mx-auto mb-8 flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Admin Dashboard</h1>
-          <p className="text-gray-400 text-sm mt-1">SorobanPay Protocol — internal management</p>
+      <div className="max-w-6xl mx-auto mb-8">
+        <Breadcrumbs
+          pathname="/admin"
+          isAdminAuthorized={isAdminAuthorized}
+          sectionLabel={activeSection}
+          className="mb-3"
+        />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Admin Dashboard</h1>
+            <p className="text-gray-400 text-sm mt-1">SorobanPay Protocol — internal management</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdminAuthorized && (
+              <div className="flex items-center gap-1.5" role="group" aria-label="Admin sections">
+                {[
+                  { label: 'Overview', section: null, href: '#metrics-heading' },
+                  { label: 'Protocol Metrics', section: 'Protocol Metrics', href: '#metrics-heading' },
+                  { label: 'Tenants', section: 'Tenants', href: '#tenants-heading' },
+                  { label: 'Protocol Fee', section: 'Protocol Fee', href: '#fee-heading' },
+                ].map((item) => (
+                  <a
+                    key={item.label}
+                    href={item.href}
+                    onClick={() => setActiveSection(item.section)}
+                    aria-current={activeSection === item.section ? 'location' : undefined}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                      activeSection === item.section
+                        ? 'border-blue-500 bg-blue-900/40 text-blue-200'
+                        : 'border-gray-700 bg-gray-900 text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    {item.label}
+                  </a>
+                ))}
+              </div>
+            )}
+            <button
+              onClick={() => router.push('/')}
+              className="text-sm text-gray-400 hover:text-white transition-colors
+                         focus:outline-none focus:ring-1 focus:ring-gray-500 rounded px-3 py-1.5"
+            >
+              ← Back to app
+            </button>
+          </div>
         </div>
-        <button
-          onClick={() => router.push('/')}
-          className="text-sm text-gray-400 hover:text-white transition-colors
-                     focus:outline-none focus:ring-1 focus:ring-gray-500 rounded px-3 py-1.5"
-        >
-          ← Back to app
-        </button>
       </div>
 
       <div className="max-w-6xl mx-auto space-y-10">

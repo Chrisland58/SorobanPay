@@ -17,6 +17,7 @@
  * convention as /merchant and /dashboard.
  */
 
+import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useWallet } from '@/hooks/useWallet';
@@ -154,15 +155,9 @@ export default function ReportsPage() {
     >
       {/* ── Header ──────────────────────────────────────────────────────── */}
       <div className="w-full max-w-5xl mb-8">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded"
-          aria-label="Back to home page"
-        >
-          <span aria-hidden="true">←</span> Home
-        </Link>
+        <Breadcrumbs pathname="/reports" className="mb-3" />
 
-        <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight text-white">Reports</h1>
             <p className="text-gray-400 text-sm mt-1">

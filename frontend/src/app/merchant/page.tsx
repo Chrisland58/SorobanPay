@@ -25,6 +25,7 @@
 
 import { useState, useCallback } from 'react';
 import Link from 'next/link';
+import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { useWallet } from '@/hooks/useWallet';
 import { useMerchantSubscriptions } from '@/hooks/useMerchantSubscriptions';
 import MerchantSubscriptionsTable, {
@@ -246,16 +247,9 @@ export default function MerchantPage() {
     >
       {/* ── Header ─────────────────────────────────────────────────────── */}
       <div className="w-full max-w-5xl mb-8">
-        {/* Back link */}
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded"
-          aria-label="Back to home page"
-        >
-          <span aria-hidden="true">←</span> Home
-        </Link>
+        <Breadcrumbs pathname="/merchant" className="mb-3" />
 
-        <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight text-white">
               Merchant Portal
@@ -265,23 +259,32 @@ export default function MerchantPage() {
             </p>
           </div>
 
-          {/* Network badge */}
-          <span
-            className={`inline-flex items-center gap-1.5 self-start rounded-full border px-3 py-1 text-xs font-semibold ${
-              NETWORK_NAME === 'Mainnet'
-                ? 'border-green-600/40 bg-green-900/20 text-green-300'
-                : 'border-blue-600/40 bg-blue-900/20 text-blue-300'
-            }`}
-            aria-label={`Network: ${NETWORK_NAME}`}
-          >
+          <div className="flex items-center gap-3 self-start">
+            <Link
+              href="/reports"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-700 bg-gray-900/60 px-3 py-1.5 text-xs font-semibold text-gray-300 hover:border-gray-500 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            >
+              Payment Reports <span aria-hidden="true">→</span>
+            </Link>
+
+            {/* Network badge */}
             <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                NETWORK_NAME === 'Mainnet' ? 'bg-green-400' : 'bg-blue-400'
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+                NETWORK_NAME === 'Mainnet'
+                  ? 'border-green-600/40 bg-green-900/20 text-green-300'
+                  : 'border-blue-600/40 bg-blue-900/20 text-blue-300'
               }`}
-              aria-hidden="true"
-            />
-            {NETWORK_NAME}
-          </span>
+              aria-label={`Network: ${NETWORK_NAME}`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  NETWORK_NAME === 'Mainnet' ? 'bg-green-400' : 'bg-blue-400'
+                }`}
+                aria-hidden="true"
+              />
+              {NETWORK_NAME}
+            </span>
+          </div>
         </div>
       </div>
 

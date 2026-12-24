@@ -8,6 +8,7 @@ This guide explains how Soroban persistent-storage TTL works within SorobanPay, 
 > - For production secret rotation runbooks and zero-downtime overlap windows, see [docs/secret-rotation-runbooks.md](./secret-rotation-runbooks.md).
 > - For the monitoring dashboard setup (Grafana/Prometheus), see [Section 7.6 Grafana Dashboard](#76-grafana-dashboard).
 > - For network-specific RPC URLs used in the scripts below, see [docs/networks.md](./networks.md).
+> - For merchant and admin UI navigation breadcrumbs and fail-closed admin routing rules, see [docs/navigation-breadcrumbs.md](./navigation-breadcrumbs.md).
 
 **Contents:**
 1. [TTL Concepts Recap](#1-ttl-concepts-recap)
