@@ -178,6 +178,24 @@ cron.schedule('0 3 * * *', async () => {
   );
 });
 
+// #1889: Enforce configured audit retention in bounded batches once weekly.
+cron.schedule('0 4 * * 0', async () => {
+  try {
+    const report = await pruneOperationalAuditRecords();
+    console.info('[cron] Audit retention completed', {
+      cutoff: report.cutoff.toISOString(),
+      batchSize: report.batchSize,
+      batches: report.batches,
+      cancellationDeleted: report.cancellationDeleted,
+      operationalDeleted: report.operationalDeleted,
+      cancellationHeld: report.cancellationHeld,
+      operationalHeld: report.operationalHeld,
+    });
+  } catch {
+    console.error('[cron] Audit retention failed');
+  }
+}, { timezone: 'Etc/UTC' });
+
 cron.schedule('0 2 * * 0', async () => {
   console.log('[cron] Generating weekly summaries...');
   await summaryGenerator.generateWeeklySummaries();

@@ -349,6 +349,29 @@ export function verifyMerchantJwt(token: string, secret: string): MerchantTokenP
   return payload;
 }
 
+function revokedAfterKey(address: string): string {
+  return `sep10:revoked-after:${address}`;
+}
+
+/** Revoke every currently issued session for a merchant until their maximum
+ * JWT lifetime has elapsed. The timestamp is the cutoff; future tokens remain
+ * valid. Fails closed when Redis is unavailable. */
+export async function revokeMerchantSessions(address: string): Promise<number> {
+  const revokedAt = Math.floor(Date.now() / 1000);
+  const client = requireRedis();
+  await client.set(revokedAfterKey(address), String(revokedAt), 'EX', JWT_TTL_SECONDS + 60);
+  return revokedAt;
+}
+
+/** Check the shared revocation cutoff on every authenticated request. */
+export async function assertMerchantSessionActive(payload: MerchantTokenPayload): Promise<void> {
+  const client = requireRedis();
+  const revokedAfter = await client.get(revokedAfterKey(payload.address));
+  if (revokedAfter !== null && payload.iat <= Number(revokedAfter)) {
+    throw new AuthError('Merchant session has been revoked');
+  }
+}
+
 // ─── Exposed for testing only ─────────────────────────────────────────────────
 
 /**

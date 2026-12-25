@@ -61,6 +61,8 @@ import {
   verifyMerchantJwt,
   AuthError,
   JWT_TTL_SECONDS,
+  assertMerchantSessionActive,
+  revokeMerchantSessions,
   _clearChallengesForTesting,
 } from '../src/services/authService';
 import { requireMerchant } from '../src/middleware/merchantAuth';
@@ -374,6 +376,26 @@ describe('verifyMerchantJwt', () => {
   });
 });
 
+describe('merchant session revocation', () => {
+  it('revokes existing sessions immediately but accepts a token issued after the cutoff', async () => {
+    const token = issueMerchantJwt(ALICE, JWT_SECRET);
+    const payload = verifyMerchantJwt(token, JWT_SECRET);
+    const revokedAt = await revokeMerchantSessions(ALICE);
+    expect(revokedAt).toBeGreaterThan(0);
+    await expect(assertMerchantSessionActive(payload)).rejects.toThrow(/revoked/i);
+
+    const realNow = Date.now;
+    Date.now = () => realNow() + 2_000;
+    try {
+      const freshPayload = verifyMerchantJwt(issueMerchantJwt(ALICE, JWT_SECRET), JWT_SECRET);
+      await expect(assertMerchantSessionActive(freshPayload)).resolves.toBeUndefined();
+    } finally {
+      Date.now = realNow;
+      await mockRedisClient.del(`sep10:revoked-after:${ALICE}`);
+    }
+  });
+});
+
 // =============================================================================
 // 6. requireMerchant middleware
 // =============================================================================
@@ -395,43 +417,43 @@ describe('requireMerchant middleware', () => {
     return { req, res };
   }
 
-  it('calls next() and sets res.locals.merchantAddress for a valid token', () => {
+  it('calls next() and sets res.locals.merchantAddress for a valid token', async () => {
     process.env.JWT_SECRET = JWT_SECRET;
     const token = issueMerchantJwt(ALICE, JWT_SECRET);
     const { req, res } = makeContext(`Bearer ${token}`);
     const next = jest.fn();
 
-    requireMerchant(req, res, next);
+    await requireMerchant(req, res, next);
 
     expect(next).toHaveBeenCalledWith();
     expect(res.locals.merchantAddress).toBe(ALICE);
   });
 
-  it('returns 401 when Authorization header is absent', () => {
+  it('returns 401 when Authorization header is absent', async () => {
     process.env.JWT_SECRET = JWT_SECRET;
     const { req, res } = makeContext();
     const next = jest.fn();
 
-    requireMerchant(req, res, next);
+    await requireMerchant(req, res, next);
 
     expect(next).not.toHaveBeenCalled();
     expect(res.getStatus()).toBe(401);
     expect((res.getJson() as any).error).toMatch(/missing.*authorization/i);
   });
 
-  it('returns 401 when Authorization header does not start with "Bearer "', () => {
+  it('returns 401 when Authorization header does not start with "Bearer "', async () => {
     process.env.JWT_SECRET = JWT_SECRET;
     const token = issueMerchantJwt(ALICE, JWT_SECRET);
     const { req, res } = makeContext(`Token ${token}`);
     const next = jest.fn();
 
-    requireMerchant(req, res, next);
+    await requireMerchant(req, res, next);
 
     expect(next).not.toHaveBeenCalled();
     expect(res.getStatus()).toBe(401);
   });
 
-  it('returns 401 when the token is expired', () => {
+  it('returns 401 when the token is expired', async () => {
     process.env.JWT_SECRET = JWT_SECRET;
     const realNow = Date.now;
     const token = issueMerchantJwt(ALICE, JWT_SECRET);
@@ -439,7 +461,7 @@ describe('requireMerchant middleware', () => {
     try {
       const { req, res } = makeContext(`Bearer ${token}`);
       const next = jest.fn();
-      requireMerchant(req, res, next);
+      await requireMerchant(req, res, next);
       expect(next).not.toHaveBeenCalled();
       expect(res.getStatus()).toBe(401);
       expect((res.getJson() as any).error).toMatch(/expired/i);
@@ -448,25 +470,25 @@ describe('requireMerchant middleware', () => {
     }
   });
 
-  it('returns 401 when the token is signed with wrong secret', () => {
+  it('returns 401 when the token is signed with wrong secret', async () => {
     process.env.JWT_SECRET = JWT_SECRET;
     const token = issueMerchantJwt(ALICE, 'wrong-secret');
     const { req, res } = makeContext(`Bearer ${token}`);
     const next = jest.fn();
 
-    requireMerchant(req, res, next);
+    await requireMerchant(req, res, next);
 
     expect(next).not.toHaveBeenCalled();
     expect(res.getStatus()).toBe(401);
   });
 
-  it('returns 503 when JWT_SECRET env var is not set', () => {
+  it('returns 503 when JWT_SECRET env var is not set', async () => {
     delete process.env.JWT_SECRET;
     const token = issueMerchantJwt(ALICE, JWT_SECRET);
     const { req, res } = makeContext(`Bearer ${token}`);
     const next = jest.fn();
 
-    requireMerchant(req, res, next);
+    await requireMerchant(req, res, next);
 
     expect(next).not.toHaveBeenCalled();
     expect(res.getStatus()).toBe(503);
@@ -509,7 +531,7 @@ describe('end-to-end: full SEP-10 style auth flow', () => {
     } as any;
     const next = jest.fn();
 
-    requireMerchant(req, res, next);
+    await requireMerchant(req, res, next);
 
     expect(next).toHaveBeenCalledWith();
     expect(res.locals.merchantAddress).toBe(ALICE);
