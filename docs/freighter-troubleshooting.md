@@ -436,6 +436,16 @@ When a transaction lands on-chain but the contract returns an error, the error c
 
 ## 6. Diagnostic checklist
 
+### Reviewing a browser support bundle
+
+On an application error screen, choose **Review support bundle** to inspect the
+small diagnostic payload before copying it. The bundle contains the route name,
+the visible error reference ID, an optional framework digest, and the capture
+time. Wallet addresses, account information, error messages, stack traces,
+credentials, and unrelated browser data are excluded. Select **Copy reviewed
+bundle** only after checking the displayed fields; a confirmation appears when
+the browser accepts the copy request. Clipboard permissions may prevent copying.
+
 Work through this checklist top-to-bottom before filing a bug report.
 
 ```
