@@ -31,6 +31,7 @@ import { useState, useRef, type KeyboardEvent } from 'react';
 import { type PaymentEvent } from '@/hooks/usePaymentHistory';
 import { truncateAddress } from '@/lib/utils';
 import { AddressDisplay } from '@/components/AddressDisplay';
+import { MaskedAmount } from '@/components/MaskedAmount';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -473,9 +474,11 @@ function EventRow({
 
       {/* Amount */}
       <td className="px-4 py-3 text-right font-mono text-xs text-green-400 whitespace-nowrap">
-        <span aria-label={event.amount === "—" ? "Amount unavailable" : `Amount: ${event.amount} tokens`}>
-          {event.amount}
-        </span>
+        <MaskedAmount
+          value={event.amount}
+          ariaLabel={event.amount === "—" ? "Amount unavailable" : `Amount: ${event.amount} tokens`}
+          hiddenAriaLabel="Amount hidden"
+        />
       </td>
 
       {/* Transaction hash */}

@@ -18,7 +18,11 @@
  *   router.get('/my-data', requireMerchant, myHandler);
  */
 import { Request, Response, NextFunction } from 'express';
-import { verifyMerchantJwt, AuthError } from '../services/authService';
+import {
+  verifyMerchantJwt,
+  assertMerchantSessionActive,
+  AuthError,
+} from '../services/authService';
 
 /**
  * Express middleware that enforces merchant JWT authentication.
@@ -28,7 +32,7 @@ import { verifyMerchantJwt, AuthError } from '../services/authService';
  * - Returns 401 if the token is invalid, tampered, or expired.
  * - Calls next() on success and sets res.locals.merchantAddress.
  */
-export function requireMerchant(req: Request, res: Response, next: NextFunction): void {
+export async function requireMerchant(req: Request, res: Response, next: NextFunction): Promise<void> {
   const secret = process.env.JWT_SECRET;
   if (!secret) {
     res.status(503).json({ error: 'Authentication not configured (JWT_SECRET missing)' });
@@ -45,6 +49,7 @@ export function requireMerchant(req: Request, res: Response, next: NextFunction)
 
   try {
     const payload = verifyMerchantJwt(token, secret);
+    await assertMerchantSessionActive(payload);
     res.locals.merchantAddress = payload.address;
     next();
   } catch (err) {

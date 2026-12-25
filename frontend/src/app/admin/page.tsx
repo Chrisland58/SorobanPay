@@ -24,6 +24,8 @@
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import type { ReactNode } from 'react';
+import { MaskedAmount } from '@/components/MaskedAmount';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -78,7 +80,7 @@ function Spinner() {
 
 // ─── Metric card ──────────────────────────────────────────────────────────────
 
-function MetricCard({ label, value }: { label: string; value: string | number }) {
+function MetricCard({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="bg-gray-800 rounded-xl p-5 border border-gray-700 flex flex-col gap-1">
       <span className="text-xs text-gray-400 font-medium uppercase tracking-widest">{label}</span>
@@ -370,8 +372,8 @@ export default function AdminPage() {
                 <MetricCard label="Total subscriptions"  value={metrics.totalSubscriptions} />
                 <MetricCard label="Active subscriptions" value={metrics.activeSubscriptions} />
                 <MetricCard label="Active tenants"       value={metrics.activeTenants} />
-                <MetricCard label="Total volume (USD)"   value={`$${metrics.totalVolumeUsd}`} />
-                <MetricCard label="Fees collected (USD)" value={`$${metrics.totalFeesCollected}`} />
+                <MetricCard label="Total volume (USD)"   value={<MaskedAmount value={`$${metrics.totalVolumeUsd}`} />} />
+                <MetricCard label="Fees collected (USD)" value={<MaskedAmount value={`$${metrics.totalFeesCollected}`} />} />
               </div>
               <p className="mt-3 text-xs text-gray-500">
                 Snapshot at: {new Date(metrics.snapshotAt).toLocaleString()}

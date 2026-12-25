@@ -177,10 +177,15 @@ describe('#1382 — pruneExpiredAuditRecords', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('10. calls deleteMany with a cutoff date at least 6 years ago', async () => {
+    mockPrisma.cancellationAudit.findMany
+      .mockResolvedValueOnce([{ id: 'old-record' }])
+      .mockResolvedValueOnce([]);
+    mockPrisma.cancellationAudit.deleteMany.mockResolvedValueOnce({ count: 1 });
     await pruneExpiredAuditRecords(7);
     expect(mockPrisma.cancellationAudit.deleteMany).toHaveBeenCalledTimes(1);
-    const call = mockPrisma.cancellationAudit.deleteMany.mock.calls[0][0];
+    const call = mockPrisma.cancellationAudit.findMany.mock.calls[0][0];
     expect(call.where.cancelledAt.lt).toBeInstanceOf(Date);
+    expect(call.where.retentionHold).toBe(false);
     const sixYearsAgo = new Date();
     sixYearsAgo.setFullYear(sixYearsAgo.getFullYear() - 6);
     expect(call.where.cancelledAt.lt.getTime()).toBeLessThan(sixYearsAgo.getTime());
@@ -188,8 +193,12 @@ describe('#1382 — pruneExpiredAuditRecords', () => {
 
   it('11. reads AUDIT_RETENTION_YEARS env var when retentionYears not passed', async () => {
     process.env.AUDIT_RETENTION_YEARS = '10';
+    mockPrisma.cancellationAudit.findMany
+      .mockResolvedValueOnce([{ id: 'old-record' }])
+      .mockResolvedValueOnce([]);
+    mockPrisma.cancellationAudit.deleteMany.mockResolvedValueOnce({ count: 1 });
     await pruneExpiredAuditRecords();
-    const call = mockPrisma.cancellationAudit.deleteMany.mock.calls[0][0];
+    const call = mockPrisma.cancellationAudit.findMany.mock.calls[0][0];
     const tenYearsAgo = new Date();
     tenYearsAgo.setFullYear(tenYearsAgo.getFullYear() - 10);
     // Cutoff should be approximately 10 years ago (within 1 minute tolerance)
@@ -197,6 +206,11 @@ describe('#1382 — pruneExpiredAuditRecords', () => {
       Math.abs(call.where.cancelledAt.lt.getTime() - tenYearsAgo.getTime()),
     ).toBeLessThan(60_000);
     delete process.env.AUDIT_RETENTION_YEARS;
+  });
+
+  it('12. rejects invalid retention periods before querying storage', async () => {
+    await expect(pruneExpiredAuditRecords(0)).rejects.toThrow(/positive finite/);
+    expect(mockPrisma.cancellationAudit.findMany).not.toHaveBeenCalled();
   });
 });
 

@@ -1,6 +1,7 @@
 import { rpc, xdr } from '@stellar/stellar-sdk';
 import prisma from '../lib/prisma';
 import { AuditLogger } from './auditLogger';
+import { deriveChainEventKey } from '../lib/chainEventKey';
 import { getTracer, withSpan, SpanKind } from '../lib/tracing';
 import { applyEvent } from './subscriptionStateService';
 import { sendPaymentFailureEmail, sendCancellationEmail } from './emailService';
@@ -79,6 +80,21 @@ export class EventIndexer {
   private retryScheduler: RetryScheduler | null = null;
   private _pollingTimer: ReturnType<typeof setTimeout> | null = null;
   private _stopped = false;
+  private _fetchInFlight = false;
+  private _consecutiveFailures = 0;
+  private _lastSuccessAt: string | null = null;
+  private _lastCursor: string | null = null;
+  private _lastLedger = 0;
+
+  getOperationalStatus() {
+    return {
+      lagging: this._lastSuccessAt === null ? null : this._consecutiveFailures > 0,
+      consecutiveFailures: this._consecutiveFailures,
+      lastSuccessAt: this._lastSuccessAt,
+      lastCursor: this._lastCursor?.slice(0, 128) ?? null,
+      lastLedger: this._lastLedger,
+    };
+  }
 
   constructor(rpcUrl: string, contractId: string) {
     this.rpcUrl = rpcUrl;
@@ -167,6 +183,11 @@ export class EventIndexer {
 
   private async processEvent(event: rpc.Api.EventResponse): Promise<void> {
     try {
+      const eventKey = deriveChainEventKey({
+        id: event.id,
+        transactionHash: (event as unknown as { txHash?: string }).txHash,
+        ledger: event.ledger,
+      });
       // Auto-resolve start ledger from checkpoint when not supplied
       let resolvedStartLedger = startLedger;
       if (resolvedStartLedger === undefined) {
@@ -290,7 +311,7 @@ export class EventIndexer {
             },
           }),
           (prisma as any).outboxEvent.upsert({
-            where: { deduplicationKey: event.id },
+            where: { deduplicationKey: eventKey },
             update: {},
             create: {
               aggregateType: 'subscription',
@@ -298,7 +319,7 @@ export class EventIndexer {
               eventType: eventType!,
               payload: outboxPayload,
               status: 'pending',
-              deduplicationKey: event.id,
+              deduplicationKey: eventKey,
             },
           }),
         ]);

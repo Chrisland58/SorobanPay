@@ -16,7 +16,7 @@ The contract calls three functions on the token contract. All three **must** be 
 | `approve` | `approve(from: Address, spender: Address, amount: i128, expiration_ledger: u32)` | Called by subscriber off-chain before `subscribe` | Grant spending allowance to the contract |
 | `decimals` | `decimals() → u32` | Off-chain only (amount construction) | Determine smallest unit scale |
 
-> **Note:** `approve` is called directly by the subscriber's wallet/frontend before invoking `subscribe`. The contract itself never calls `approve` — it only calls `balance`, `allowance`, and `transfer`.
+> **Note:** `approve` is called directly by the subscriber's wallet/frontend before invoking `subscribe`. The contract itself never calls `approve` — it only calls `balance`, `allowance`, and `transfer`. Before opening the wallet prompt, the subscription form displays the on-chain allowance status in plain language so subscribers know whether the contract can transfer the selected token and that an allowance approval only grants transfer permission (it is not a completed payment).
 
 ---
 
@@ -140,6 +140,17 @@ This is a sanity guard only. The contract does **not** verify that the supplied 
 | Stellar Lumens (SAC wrapped) | XLM | `CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA` |
 
 > Always verify contract addresses against the [Stellar Asset Contract canonical source](https://developers.stellar.org/docs/tokens/stellar-asset-contract) before use on mainnet. Never trust hardcoded addresses in untrusted code.
+
+---
+
+## Token Selection & Asset Verification (Frontend)
+
+Because token ticker symbols (such as `USDC`) are not unique across Stellar accounts or networks, the frontend token selector (`TokenCombobox` backed by `frontend/src/constants/known-tokens.ts`) exposes full asset verification context before a subscriber approves an allowance or creates a subscription:
+
+- **Contract Address** — every dropdown option and selected-token summary displays the full 56-character Soroban `C…` contract address.
+- **Network Context** — every option and summary displays the Stellar network (`Testnet` or `Mainnet`) on which the contract is registered, or `Unknown` when network context is absent.
+- **Known Issuer Metadata** — known tokens display their verified issuer label and Stellar `G…` issuer address (or `Stellar Native Asset (SAC) (native)` for wrapped native XLM).
+- **No Guessing for Unknown Metadata** — if a subscriber enters a custom/unlisted contract address, or if an asset entry lacks valid issuer or network metadata, the UI explicitly labels the missing metadata as `Unknown` and prompts the subscriber to verify the contract address and network independently.
 
 ---
 

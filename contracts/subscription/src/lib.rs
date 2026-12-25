@@ -21,6 +21,8 @@ pub use crate::storage::{AdminConfig, ProtocolFeeConfig};
 
 /// Maximum number of subscribers allowed in a single `batch_execute_payment` call.
 pub const BATCH_MAX_SIZE: u32 = 50;
+/// Hard upper bound for a merchant's on-chain index and roster storage.
+pub const MAX_MERCHANT_SUBSCRIPTIONS: u32 = 1_000;
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────
 
@@ -273,6 +275,9 @@ impl SubscriptionProtocol {
     /// # Returns
     /// Nothing. Panics if the contract has already been initialized.
     pub fn initialize(env: Env, admin: Address) {
+        if admin == env.current_contract_address() {
+            panic!("contract address cannot administer itself");
+        }
         if env.storage().instance().has(&DataKey::Admin) {
             panic!("already initialized");
         }
@@ -320,6 +325,96 @@ impl SubscriptionProtocol {
             .instance()
             .get(&DataKey::AdminConfig)
             .ok_or(ContractError::NotInitialized)
+    }
+
+    /// Schedule a token permission update at least 24 hours ahead. Only the
+    /// initialized administrator may schedule; one pending update is allowed
+    /// per token until it is activated or cancelled.
+    pub fn schedule_token_allowlist_change(
+        env: Env,
+        admin: Address,
+        token: Address,
+        allowed: bool,
+        activates_at: u64,
+    ) -> Result<(), ContractError> {
+        admin.require_auth();
+        let stored_admin: Address = env.storage().instance().get(&DataKey::Admin)
+            .ok_or(ContractError::NotInitialized)?;
+        if admin != stored_admin {
+            return Err(ContractError::NotAdmin);
+        }
+        let earliest = env.ledger().timestamp().checked_add(TOKEN_ALLOWLIST_DELAY_SECONDS)
+            .ok_or(ContractError::InvalidTimestamp)?;
+        if activates_at < earliest {
+            return Err(ContractError::TokenChangeDelayTooShort);
+        }
+        let key = DataKey::PendingTokenAllowlistChange(token);
+        if env.storage().instance().has(&key) {
+            return Err(ContractError::TokenChangeAlreadyPending);
+        }
+        env.storage().instance().set(&key, &PendingTokenAllowlistChange {
+            allowed,
+            activates_at,
+            proposed_by: admin,
+        });
+        Ok(())
+    }
+
+    /// Return a pending proposal without requiring authorization.
+    pub fn get_pending_token_allowlist_change(
+        env: Env,
+        token: Address,
+    ) -> Option<PendingTokenAllowlistChange> {
+        env.storage().instance().get(&DataKey::PendingTokenAllowlistChange(token))
+    }
+
+    /// Cancel a pending proposal. Only the initialized administrator may cancel.
+    pub fn cancel_token_allowlist_change(
+        env: Env,
+        admin: Address,
+        token: Address,
+    ) -> Result<(), ContractError> {
+        admin.require_auth();
+        let stored_admin: Address = env.storage().instance().get(&DataKey::Admin)
+            .ok_or(ContractError::NotInitialized)?;
+        if admin != stored_admin {
+            return Err(ContractError::NotAdmin);
+        }
+        let key = DataKey::PendingTokenAllowlistChange(token);
+        if !env.storage().instance().has(&key) {
+            return Err(ContractError::NoPendingTokenChange);
+        }
+        env.storage().instance().remove(&key);
+        Ok(())
+    }
+
+    /// Apply a pending proposal permissionlessly at the inclusive boundary
+    /// `ledger_timestamp >= activates_at`.
+    pub fn activate_token_allowlist_change(env: Env, token: Address) -> Result<(), ContractError> {
+        let key = DataKey::PendingTokenAllowlistChange(token.clone());
+        let pending: PendingTokenAllowlistChange = env.storage().instance().get(&key)
+            .ok_or(ContractError::NoPendingTokenChange)?;
+        if env.ledger().timestamp() < pending.activates_at {
+            return Err(ContractError::TokenChangeNotReady);
+        }
+        env.storage().instance().set(&DataKey::TokenAllowlistEnabled, &true);
+        let active_key = DataKey::TokenAllowed(token);
+        if pending.allowed {
+            env.storage().instance().set(&active_key, &true);
+        } else {
+            env.storage().instance().remove(&active_key);
+        }
+        env.storage().instance().remove(&key);
+        Ok(())
+    }
+
+    /// Return current effective permission. Before allowlist enablement the
+    /// contract remains open for backward compatibility.
+    pub fn is_token_allowed(env: Env, token: Address) -> bool {
+        let enabled: bool = env.storage().instance()
+            .get(&DataKey::TokenAllowlistEnabled).unwrap_or(false);
+        !enabled || env.storage().instance()
+            .get::<_, bool>(&DataKey::TokenAllowed(token)).unwrap_or(false)
     }
 
     /// Change the maximum amount accepted by `subscribe`.
@@ -418,6 +513,21 @@ impl SubscriptionProtocol {
         Ok(())
     }
 
+    /// Transfer administrator authority. This configuration action remains available
+    /// while any individual subscription is paused; no global contract pause exists.
+    pub fn transfer_admin(env: Env, current_admin: Address, new_admin: Address) -> Result<(), ContractError> {
+        current_admin.require_auth();
+        if new_admin == current_admin { return Err(ContractError::NotAdmin); }
+        let stored: Address = env.storage().instance().get(&DataKey::Admin)
+            .ok_or(ContractError::NotInitialized)?;
+        if stored != current_admin { return Err(ContractError::NotAdmin); }
+        let mut config: AdminConfig = Self::get_config(env.clone())?;
+        config.admin = new_admin.clone();
+        env.storage().instance().set(&DataKey::Admin, &new_admin);
+        env.storage().instance().set(&DataKey::AdminConfig, &config);
+        Ok(())
+    }
+
     /// Return the contract semantic version string (for example, `"1.0.0"`).
     ///
     /// # Returns
@@ -463,6 +573,9 @@ impl SubscriptionProtocol {
 
         if admin != stored_admin {
             return Err(ContractError::NotAdmin);
+        }
+        if stored_admin == env.current_contract_address() {
+            return Err(ContractError::InvalidProtocolAddress);
         }
 
         let current_version: u32 = env
@@ -1081,6 +1194,16 @@ impl SubscriptionProtocol {
             return Err(ContractError::IntervalTooLong);
         }
 
+        let hash = subscription_key(&env, &subscriber, &merchant);
+        let subscription_key_storage = DataKey::Subscription(hash.clone());
+        let index_key = DataKey::MerchantIndex(merchant.clone());
+        let index: Vec<BytesN<32>> = env.storage().persistent().get(&index_key)
+            .unwrap_or_else(|| Vec::new(&env));
+        if !env.storage().persistent().has(&subscription_key_storage)
+            && index.len() >= MAX_MERCHANT_SUBSCRIPTIONS {
+            return Err(ContractError::MerchantSubscriptionLimitReached);
+        }
+
         // Allowance validation (#346).
         let contract_address = env.current_contract_address();
         if token == contract_address {
@@ -1136,8 +1259,7 @@ impl SubscriptionProtocol {
         };
 
         // Compact key (#347): sha256(subscriber_xdr ++ merchant_xdr).
-        let hash = subscription_key(&env, &subscriber, &merchant);
-        let key = DataKey::Subscription(hash.clone());
+        let key = subscription_key_storage;
         env.storage().persistent().set(&key, &data);
         env.storage()
             .persistent()
@@ -1303,6 +1425,16 @@ impl SubscriptionProtocol {
             old_amount,
             new_amount,
             old_interval,
+            new_interval,
+        );
+        events::emit_terms_changed_v2(
+            &env,
+            &subscriber,
+            &merchant,
+            &data.token,
+            old_amount,
+            old_interval,
+            new_amount,
             new_interval,
         );
 
@@ -2035,6 +2167,8 @@ impl SubscriptionProtocol {
         // Update merchant subscription indexes.
         index_remove(&env, &old_merchant, &old_hash);
         index_add(&env, &new_merchant, new_hash);
+        roster_remove(&env, &old_merchant, &subscriber);
+        roster_add(&env, &new_merchant, &subscriber);
 
         events::emit_subscription_transferred(
             &env,
@@ -2383,6 +2517,9 @@ mod security_tests;
 
 #[cfg(test)]
 mod property_tests;
+
+#[cfg(test)]
+mod lifecycle_property_tests;
 
 #[cfg(test)]
 mod multi_token_tests;
