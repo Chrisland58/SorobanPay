@@ -1,10 +1,23 @@
 # Contract API Reference
 
+> **New to Rust integration?** See the [Rust Integration Quickstart](./rust-integration-quickstart.md) for a minimal, reproducible example using the pinned `soroban-sdk`.
+
 Full reference for all `SubscriptionProtocol` entry points, types, and error codes.
 
 **Contract version:** `1.0.0`  
 **Schema version:** `1`  
 **Network:** Stellar / Soroban
+
+## Subscriber term updates
+
+`update_subscription(subscriber, merchant, new_amount, new_interval)` requires
+the subscriber's signature. It validates both terms and stores them together,
+while leaving the current `next_payment` timestamp unchanged so the active
+billing window is not reset. The contract emits the legacy `updated` event and
+the additive `terms_changed_v2` event. The latter carries `schema_version` and
+the old and new amount and interval values for indexers. Consumers should
+ignore unknown event topics and use the payload version when decoding
+`terms_changed_v2`.
 
 ---
 
@@ -21,6 +34,7 @@ Full reference for all `SubscriptionProtocol` entry points, types, and error cod
    - [get_subscription](#get_subscription)
    - [preview_schedule](#preview_schedule)
    - [initialize](#initialize)
+   - [Delayed token allowlist changes](#delayed-token-allowlist-changes)
    - [migrate](#migrate)
    - [get_version](#get_version)
    - [get_schema_version](#get_schema_version)
@@ -757,7 +771,7 @@ Read-only query returning the active `ProtocolFeeConfig` (`fee_bps`, `fee_collec
 
 ### `migrate`
 
-Rewrite the listed subscription records using the current schema, defaulting newly added optional fields, then store `CURRENT_SCHEMA_VERSION`. Calling migration again for the current version is safe. Emits `contract_migrated` when the schema version advances.
+Advance the stored schema marker to `CURRENT_SCHEMA_VERSION`. The current migration has no per-subscription rewrite steps; the marker update and migration event are committed atomically by Soroban. If invocation fails, retry with the stored admin. A successful retry advances the marker; a retry after a committed migration returns `AlreadyMigrated`, which means the migration is already complete. Verify the outcome with `get_schema_version` before submitting another migration.
 
 **Authorization:** `admin` (the address stored by `initialize`) must sign.
 
@@ -766,7 +780,6 @@ Rewrite the listed subscription records using the current schema, defaulting new
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `admin` | `Address` | Must match the stored admin address |
-| `subscribers` | `Vec<(Address, Address)>` | Subscriber and merchant pairs whose records should be rewritten |
 
 #### Return value
 
@@ -777,9 +790,8 @@ Rewrite the listed subscription records using the current schema, defaulting new
 | Error | Code | Trigger |
 |-------|------|---------|
 | `NotInitialized` | 17 | `initialize` has not been called |
-| `Unauthorized` | 6 | `admin` does not match the stored admin address |
-| `NoActiveSubscription` | 4 | A listed subscriber and merchant pair has no stored subscription |
-| `AlreadyMigrated` | 15 | Stored schema version is newer than this contract |
+| `NotAdmin` | 16 | `admin` does not match the stored admin address |
+| `AlreadyMigrated` | 15 | The stored schema version is current or newer |
 
 ---
 
@@ -826,6 +838,24 @@ Returns the current `MigrationProgress` (status, processed records, total record
 Resets the migration progress state back to `Idle`, allowing operators to resume or re-run migration after correcting legacy data.
 
 **Authorization:** `admin` must sign.
+
+---
+
+## Delayed token allowlist changes
+
+Token permission changes use a 24-hour timelock. `schedule_token_allowlist_change(admin, token, allowed, activates_at)` requires authorization from the administrator stored by `initialize`; the requested timestamp must be at least 86,400 seconds after the current ledger timestamp. Only one change may be pending for each token. `get_pending_token_allowlist_change(token)` is permissionless and returns the proposed state, activation timestamp, and administrator.
+
+The administrator may cancel a pending change at any time with `cancel_token_allowlist_change(admin, token)`. Anyone may call `activate_token_allowlist_change(token)` once the ledger timestamp reaches the proposal timestamp. Activation is inclusive (`now >= activates_at`); an earlier call returns `TokenChangeNotReady`. The active state changes only on successful activation, and the pending record is then removed.
+
+For backwards compatibility, the contract remains open to all tokens until the first proposal is activated. That activation enables global allowlist enforcement: tokens without an active `allowed = true` entry are denied by `subscribe`. Operators should schedule all intended initial tokens before activating the first proposal. Existing subscriptions are not changed; the check applies to new subscriptions and subscription updates through `subscribe`. `is_token_allowed(token)` returns effective current permission without authorization.
+
+| Error | Code | Meaning |
+|---|---:|---|
+| `TokenChangeDelayTooShort` | 30 | Activation is less than 24 hours away |
+| `TokenChangeAlreadyPending` | 31 | A change for this token is already pending |
+| `NoPendingTokenChange` | 32 | No change exists to activate or cancel |
+| `TokenChangeNotReady` | 33 | The activation timestamp has not been reached |
+| `TokenNotAllowed` | 34 | Allowlist is enabled and the requested token is not active |
 
 ---
 
@@ -978,7 +1008,7 @@ Read-only query returning whether strict token allowlist enforcement is enabled.
 
 ## Error code reference
 
-Complete table of all 17 error codes with trigger conditions, affected entry points, and resolution guidance.
+Complete table of all 23 assigned error codes with trigger conditions, affected entry points, and resolution guidance.
 
 | Code | Name | Entry points | Trigger condition | Resolution |
 |------|------|-------------|-------------------|------------|

@@ -25,6 +25,7 @@ const options: swaggerJsdoc.Options = {
         '2. Sign the returned transaction with Freighter (or your private key)',
         '3. `POST /api/v1/auth/token { transaction: "<signed-XDR>" }` — exchange for JWT',
         '4. Include `Authorization: Bearer <token>` on all protected endpoints',
+        '5. `POST /api/v1/auth/revoke` — immediately invalidate the merchant\'s currently issued JWT sessions',
         '',
         'Rate limit: **100 requests / minute per IP** (HTTP 429 on breach).',
       ].join('\n'),
