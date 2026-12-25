@@ -25,6 +25,7 @@
 
 import { useState, useCallback } from 'react';
 import Link from 'next/link';
+import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { useWallet } from '@/hooks/useWallet';
 import { useMerchantSubscriptions } from '@/hooks/useMerchantSubscriptions';
 import MerchantSubscriptionsTable, {
