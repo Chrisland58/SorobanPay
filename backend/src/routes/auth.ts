@@ -20,6 +20,8 @@
  */
 
 import { Router, Request, Response } from 'express';
+import { requireMerchant } from '../middleware/merchantAuth';
+import { redactAddress, logger } from '../lib/logger';
 import {
   generateChallenge,
   verifyChallenge,
@@ -27,6 +29,7 @@ import {
   AuthError,
   CHALLENGE_TTL_SECONDS,
   JWT_TTL_SECONDS,
+  revokeMerchantSessions,
 } from '../services/authService';
 
 const router = Router();
@@ -165,6 +168,24 @@ router.post('/token', async (req: Request, res: Response) => {
     token,
     expires_in: JWT_TTL_SECONDS,
   });
+});
+
+// ─── POST /api/v1/auth/revoke ────────────────────────────────────────────────
+
+/**
+ * Revoke all currently issued merchant JWT sessions for the authenticated
+ * merchant. The current bearer token is included in the revocation cutoff;
+ * the merchant must complete SEP-10 again to obtain a new session.
+ */
+router.post('/revoke', requireMerchant, async (_req: Request, res: Response) => {
+  const merchantAddress = res.locals.merchantAddress as string;
+  const revokedAt = await revokeMerchantSessions(merchantAddress);
+  logger.info({
+    event: 'merchant.sessions.revoked',
+    merchantAddress: redactAddress(merchantAddress),
+    revokedAt,
+  }, 'Merchant sessions revoked');
+  res.json({ revoked: true, revoked_at: revokedAt });
 });
 
 export default router;

@@ -165,6 +165,8 @@ model AuditLog {
   ledger          BigInt
   status          String   @default("executed")
   createdAt       DateTime @default(now())
+  /// Compliance/legal hold keeps this operational record outside automatic retention pruning.
+  retentionHold   Boolean  @default(false)
 
   @@index([merchant])
   @@index([subscriber, merchant])
@@ -274,6 +276,8 @@ model CancellationAudit {
   transactionHash   String
   reason            String?   // max 1000 chars; subscriber/operator-provided
   source            String    @default("event") // "event" | "reconciliation"
+  /// Compliance/legal hold keeps this cancellation record outside automatic pruning.
+  retentionHold     Boolean   @default(false)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 

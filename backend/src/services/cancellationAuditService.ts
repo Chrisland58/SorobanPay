@@ -9,8 +9,8 @@
  *   - Writes are idempotent: upsert on (network, transactionHash) ensures
  *     duplicate inserts from retries or re-processing are safe.
  *   - Reason text is validated to ≤ 1000 characters server-side.
- *   - pruneExpiredAuditRecords() is intended to run as a scheduled job
- *     (e.g., weekly cron) — never call it per-request.
+ *   - Retention pruning selects only out-of-policy rows without a legal hold,
+ *     deleting bounded batches from a scheduled job.
  */
 
 import prisma from '../lib/prisma';
@@ -68,6 +68,16 @@ export interface ListCancellationsResult {
   total: number;
   limit: number;
   offset: number;
+}
+
+export interface AuditRetentionReport {
+  cutoff: Date;
+  batchSize: number;
+  batches: number;
+  cancellationDeleted: number;
+  operationalDeleted: number;
+  cancellationHeld: number;
+  operationalHeld: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -187,7 +197,7 @@ export async function listCancellations(
 // ---------------------------------------------------------------------------
 
 /**
- * Delete cancellation audit records older than the retention period.
+ * Delete cancellation audit records older than the retention period in batches.
  * Run as a scheduled maintenance job — never call per-request.
  *
  * @param retentionYears Years to keep records (default: AUDIT_RETENTION_YEARS env or 7)
@@ -195,17 +205,96 @@ export async function listCancellations(
  */
 export async function pruneExpiredAuditRecords(
   retentionYears?: number,
+  batchSize = 500,
 ): Promise<number> {
   const years =
     retentionYears ??
     parseInt(process.env.AUDIT_RETENTION_YEARS ?? '7', 10);
 
+  if (!Number.isFinite(years) || years <= 0) {
+    throw new Error('retentionYears must be a positive finite number');
+  }
+  const safeBatchSize = normalizeBatchSize(batchSize);
   const cutoff = new Date();
   cutoff.setFullYear(cutoff.getFullYear() - years);
+  return (await pruneCancellationsBefore(cutoff, safeBatchSize)).deleted;
+}
 
-  const result = await (prisma as any).cancellationAudit.deleteMany({
-    where: { cancelledAt: { lt: cutoff } },
-  });
+function normalizeBatchSize(batchSize: number): number {
+  if (!Number.isFinite(batchSize) || batchSize <= 0) {
+    throw new Error('batchSize must be a positive finite number');
+  }
+  return Math.min(1000, Math.max(1, Math.floor(batchSize)));
+}
 
-  return (result as { count: number }).count;
+async function pruneCancellationsBefore(
+  cutoff: Date,
+  batchSize: number,
+): Promise<{ deleted: number; batches: number }> {
+  let deleted = 0;
+  let batches = 0;
+  while (true) {
+    const records = await (prisma as any).cancellationAudit.findMany({
+      where: { cancelledAt: { lt: cutoff }, retentionHold: false },
+      select: { id: true },
+      orderBy: { cancelledAt: 'asc' },
+      take: batchSize,
+    });
+    if (records.length === 0) break;
+    batches += 1;
+    const result = await (prisma as any).cancellationAudit.deleteMany({
+      where: { id: { in: records.map((record: { id: string }) => record.id) }, retentionHold: false },
+    });
+    deleted += result.count as number;
+    if (result.count === 0) break;
+  }
+  return { deleted, batches };
+}
+
+/** Prune both operational audit tables in bounded batches and report deleted
+ * and legally held rows. Records on hold are never selected for deletion. */
+export async function pruneOperationalAuditRecords(
+  retentionYears = Number.parseInt(process.env.AUDIT_RETENTION_YEARS ?? '7', 10),
+  batchSize = 500,
+): Promise<AuditRetentionReport> {
+  if (!Number.isFinite(retentionYears) || retentionYears <= 0) {
+    throw new Error('retentionYears must be a positive finite number');
+  }
+  const safeBatchSize = normalizeBatchSize(batchSize);
+  const cutoff = new Date();
+  cutoff.setFullYear(cutoff.getFullYear() - retentionYears);
+
+  let batches = 0;
+  let operationalDeleted = 0;
+  while (true) {
+    const records = await (prisma as any).auditLog.findMany({
+      where: { createdAt: { lt: cutoff }, retentionHold: false },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+      take: safeBatchSize,
+    });
+    if (records.length === 0) break;
+    batches += 1;
+    const result = await (prisma as any).auditLog.deleteMany({
+      where: { id: { in: records.map((record: { id: number }) => record.id) }, retentionHold: false },
+    });
+    operationalDeleted += result.count as number;
+    if (result.count === 0) break;
+  }
+
+  const cancellation = await pruneCancellationsBefore(cutoff, safeBatchSize);
+  const [operationalHeld, cancellationHeld] = await Promise.all([
+    (prisma as any).auditLog.count({ where: { createdAt: { lt: cutoff }, retentionHold: true } }),
+    (prisma as any).cancellationAudit.count({ where: { cancelledAt: { lt: cutoff }, retentionHold: true } }),
+  ]);
+
+  return {
+    cutoff,
+    batchSize: safeBatchSize,
+    batches: batches + cancellation.batches,
+    cancellationDeleted: cancellation.deleted,
+    operationalDeleted,
+    cancellationHeld: cancellationHeld as number,
+    operationalHeld: operationalHeld as number,
+  };
 }
