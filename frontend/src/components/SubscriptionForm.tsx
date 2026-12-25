@@ -1470,17 +1470,19 @@ function TokenInfoPanel({
           {/* Balance row */}
           <div className="flex items-center justify-between px-3 py-2">
             <span className="text-gray-400">Your balance</span>
-            <span className={`font-mono font-medium ${balanceTooLow ? "text-yellow-400" : "text-gray-200"}`}>
-              {formatStroops(balance)}
-            </span>
+            <MaskedAmount
+              value={formatStroops(balance)}
+              className={`font-mono font-medium ${balanceTooLow ? "text-yellow-400" : "text-gray-200"}`}
+            />
           </div>
 
           {/* Allowance row */}
           <div className="flex items-center justify-between px-3 py-2">
             <span className="text-gray-400">Approved allowance</span>
-            <span className={`font-mono font-medium ${allowanceTooLow ? "text-yellow-400" : "text-gray-200"}`}>
-              {formatStroops(allowance)}
-            </span>
+            <MaskedAmount
+              value={formatStroops(allowance)}
+              className={`font-mono font-medium ${allowanceTooLow ? "text-yellow-400" : "text-gray-200"}`}
+            />
           </div>
 
           {/* Plain-language allowance status */}
@@ -1503,7 +1505,7 @@ function TokenInfoPanel({
           <p className="font-semibold">⚠ Balance too low</p>
           <p>
             Your current balance is{" "}
-            <span className="font-mono">{formatStroops(balance)}</span>, which
+            <MaskedAmount value={formatStroops(balance)} className="font-mono" />, which
             is less than the requested amount. The first payment will fail with{" "}
             <strong>TransferFailed (error 7)</strong> unless you top up before the merchant
             collects.

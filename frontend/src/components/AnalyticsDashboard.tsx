@@ -22,6 +22,7 @@ import {
   SuccessRateData,
 } from '@/hooks/useAnalyticsData';
 import SkeletonCard from '@/components/SkeletonCard';
+import { useBalancePrivacy } from '@/context/BalancePrivacyContext';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -64,6 +65,7 @@ interface MrrBarChartProps {
 function MrrBarChart({ data, isLoading }: MrrBarChartProps) {
   const titleId = useId();
   const tableId = useId();
+  const { maskValue } = useBalancePrivacy();
 
   if (isLoading) return <ChartSkeleton height={180} />;
 
@@ -89,8 +91,9 @@ function MrrBarChart({ data, isLoading }: MrrBarChartProps) {
   const gap = chartW / data.length;
 
   const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({
+    fraction: f,
     y: PAD_TOP + chartH - f * chartH,
-    label: fmtAmount(maxRev * f),
+    label: maskValue(fmtAmount(maxRev * f)),
   }));
 
   return (
@@ -107,7 +110,7 @@ function MrrBarChart({ data, isLoading }: MrrBarChartProps) {
       >
         {/* Y-axis ticks */}
         {yTicks.map((t) => (
-          <g key={t.label}>
+          <g key={t.fraction}>
             <line
               x1={PAD_LEFT}
               x2={SVG_W - PAD_RIGHT}
@@ -145,7 +148,7 @@ function MrrBarChart({ data, isLoading }: MrrBarChartProps) {
                 fill="url(#barGrad)"
                 className="transition-all duration-300"
               />
-              <title>{`${d.label}: ${fmtAmount(d.revenue)} (${d.paymentCount} payments)`}</title>
+              <title>{`${d.label}: ${maskValue(fmtAmount(d.revenue))} (${d.paymentCount} payments)`}</title>
               <text
                 x={x + barW / 2}
                 y={SVG_H - PAD_BOTTOM + 14}
@@ -180,7 +183,7 @@ function MrrBarChart({ data, isLoading }: MrrBarChartProps) {
           {data.map((d) => (
             <tr key={d.month}>
               <td>{d.label}</td>
-              <td>{fmtAmount(d.revenue)}</td>
+              <td>{maskValue(fmtAmount(d.revenue))}</td>
               <td>{d.paymentCount}</td>
             </tr>
           ))}

@@ -3,9 +3,11 @@ import type { ReactNode } from 'react';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
 import { WalletProvider } from '@/context/WalletContext';
+import { BalancePrivacyProvider } from '@/context/BalancePrivacyContext';
 import { NotificationProvider } from '@/context/NotificationContext';
 import { ThemeProvider, ThemeScript } from '@/context/ThemeContext';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { BalancePrivacyToggle } from '@/components/BalancePrivacyToggle';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import { DarkModeToggle } from '@/components/DarkModeToggle';
 import { ToastProvider } from '@/components/Toast';
@@ -121,20 +123,23 @@ export default async function RootLayout({
           <ThemeProvider>
             <NextIntlClientProvider messages={messages}>
               <WalletProvider>
-                <ToastProvider>
-                  {/* Network warning banner - persistent on mainnet */}
-                  <NetworkWarningBanner />
-                  
-                  {/* Page header with branding, network, and wallet state */}
-                  <PageHeader />
-                  
-                  {/* Top-right header area: dark mode toggle + language switcher */}
-                  <div className="fixed top-4 right-4 z-50 flex items-center gap-2">
-                    <DarkModeToggle />
-                    <LanguageSelector />
-                  </div>
-                  {children}
-                </ToastProvider>
+                <BalancePrivacyProvider>
+                  <ToastProvider>
+                    {/* Network warning banner - persistent on mainnet */}
+                    <NetworkWarningBanner />
+                    
+                    {/* Page header with branding, network, and wallet state */}
+                    <PageHeader />
+                    
+                    {/* Top-right header area: balance privacy toggle + dark mode toggle + language switcher */}
+                    <div className="fixed top-4 right-4 z-50 flex items-center gap-2">
+                      <BalancePrivacyToggle />
+                      <DarkModeToggle />
+                      <LanguageSelector />
+                    </div>
+                    {children}
+                  </ToastProvider>
+                </BalancePrivacyProvider>
               </WalletProvider>
             </NextIntlClientProvider>
           </ThemeProvider>

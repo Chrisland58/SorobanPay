@@ -34,6 +34,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import type { MerchantSubscription } from '@/hooks/useMerchantSubscriptions';
 import { truncateAddress } from '@/lib/utils';
 import { SkeletonMerchantSubscriberList, useMinLoadingDuration } from '@/components/Skeleton';
+import { MaskedAmount } from '@/components/MaskedAmount';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 

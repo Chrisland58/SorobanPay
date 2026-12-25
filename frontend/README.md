@@ -250,6 +250,7 @@ that needs it.
 | `FeeEstimate` | `src/components/FeeEstimate.tsx` | Simulates the transaction and shows the estimated resource fee |
 | `ShareQRCode` | `src/components/ShareQRCode.tsx` | Generates a QR code for a subscription payment link |
 | `AddressBook` | `src/components/AddressBookModal.tsx` | Saved label ↔ address pairs, persisted in localStorage |
+| `BalancePrivacyToggle` | `src/components/BalancePrivacyToggle.tsx` | Accessible header control that masks balance-bearing UI consistently without altering calculations or transactions (see [`docs/balance-privacy-mode.md`](../docs/balance-privacy-mode.md)) |
 
 ## Merchant payment reports
 

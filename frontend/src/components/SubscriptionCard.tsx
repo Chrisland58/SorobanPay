@@ -16,6 +16,7 @@ import { useState, useCallback } from 'react';
 import { truncateAddress, formatInterval, stroopsToTokens } from '@/lib/utils';
 import { buildAndSubmitCancel } from '@/lib/cancel_builder';
 import { CopyButton } from './CopyButton';
+import { MaskedAmount } from '@/components/MaskedAmount';
 import {
   CONTRACT_ID,
   NETWORK_PASSPHRASE,
@@ -214,7 +215,7 @@ export default function SubscriptionCard({
           <div>
             <dt className="text-xs text-gray-500 mb-0.5">Amount</dt>
             <dd className="text-white font-semibold">
-              {stroopsToTokens(amount)}
+              <MaskedAmount value={stroopsToTokens(amount)} />
             </dd>
           </div>
 
