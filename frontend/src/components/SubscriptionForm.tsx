@@ -2334,6 +2334,7 @@ export default function SubscriptionForm({ initialValues }: SubscriptionFormProp
               disabled={isSubmitting || isConfirming}
               hasError={!!fieldErrors.tokenAddress}
               tokens={getKnownTokens(NETWORK_NAME)}
+              networkName={NETWORK_NAME}
               ariaDescribedBy={`help-token${fieldErrors.tokenAddress ? " err-token" : ""}`}
             />
             <p id="help-token" className={hintCls}>
